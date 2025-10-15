@@ -91,10 +91,26 @@ Modified `EmailFetchThread` to detect security levels:
 **Detection Logic**:
 ```python
 def detect_security_level(self, body):
-    # Try to decode base64 and parse JSON
-    # If it has 'level' and 'version' fields, it's a QuMail message
-    # Return the detected level
+    """Detect security level from message body."""
+    try:
+        # Try to detect if it's a QuMail encrypted message
+        if body and body.strip():
+            # Check if it looks like base64
+            import re
+            if re.match(r'^[A-Za-z0-9+/]+=*$', body.strip()):
+                try:
+                    # Try to decode and parse as JSON
+                    decoded = base64.b64decode(body.strip().encode('ascii')).decode('utf-8')
+                    data = json.loads(decoded)
+                    if 'level' in data and 'version' in data:
+                        return str(data['level'])
+                except:
+                    pass
+    except:
+        pass
+    return None
 ```
+*See `qumail_app.py`, `EmailFetchThread` class for complete implementation.*
 
 #### B. Security Level Indicators
 - Inbox now shows `[Level X]` prefix for each email
@@ -373,8 +389,10 @@ def fetch_emails(self):
 - Command-line argument parser with subcommands
 - `generate_keypair()` - Creates and saves PQC keys
 - `decrypt_message()` - Decrypts Level 3 messages
-- `extract_public_keys()` - Helper function (with usage note)
+- `extract_public_keys()` - Informational function (explains that public keys are created alongside private keys during generation)
 - Main function with command routing
+
+**Note**: The `extract_public_keys` function is currently informational only, as it's not possible to extract public keys from private key files in the ML-KEM/ML-DSA implementations. Public keys are always generated alongside private keys during the `generate` command.
 
 **Commands**:
 1. `generate <username>` - Generate keypair
