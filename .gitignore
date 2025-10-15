@@ -41,3 +41,8 @@ Thumbs.db
 
 # QuMail specific
 .qumail/
+*_private_keys.json
+*_public_keys.json
+encrypted_message*.txt
+encrypted_message*.json
+test_msg.txt

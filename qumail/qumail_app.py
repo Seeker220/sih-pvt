@@ -194,8 +194,25 @@ class ComposeWindow(QDialog):
             "Level 3: Post-Quantum Crypto (PQC)",
             "Level 4: No Security"
         ])
-        self.security_combo.setCurrentIndex(2)  # Default to Level 3
+        self.security_combo.setCurrentIndex(3)  # Default to Level 4
+        self.security_combo.currentIndexChanged.connect(self.on_security_level_changed)
         form_layout.addRow("Security Level:", self.security_combo)
+        
+        # PQC recipient public key field (hidden by default)
+        self.pqc_key_layout = QHBoxLayout()
+        self.pqc_key_input = QLineEdit()
+        self.pqc_key_input.setPlaceholderText("Path to recipient's public keys JSON file")
+        self.pqc_key_layout.addWidget(self.pqc_key_input)
+        
+        self.pqc_key_browse = QPushButton("Browse...")
+        self.pqc_key_browse.clicked.connect(self.browse_pqc_key)
+        self.pqc_key_layout.addWidget(self.pqc_key_browse)
+        
+        self.pqc_key_label = QLabel("Recipient PQC Public Key:")
+        form_layout.addRow(self.pqc_key_label, self.pqc_key_layout)
+        self.pqc_key_label.hide()
+        self.pqc_key_input.hide()
+        self.pqc_key_browse.hide()
         
         layout.addLayout(form_layout)
         
@@ -222,6 +239,29 @@ class ComposeWindow(QDialog):
         
         self.setLayout(layout)
     
+    def on_security_level_changed(self, index):
+        """Show/hide PQC key field based on security level."""
+        if index == 2:  # Level 3
+            self.pqc_key_label.show()
+            self.pqc_key_input.show()
+            self.pqc_key_browse.show()
+        else:
+            self.pqc_key_label.hide()
+            self.pqc_key_input.hide()
+            self.pqc_key_browse.hide()
+    
+    def browse_pqc_key(self):
+        """Browse for recipient's public key file."""
+        from PyQt6.QtWidgets import QFileDialog
+        filename, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select Recipient's Public Keys File",
+            os.path.expanduser("~"),
+            "JSON Files (*.json);;All Files (*)"
+        )
+        if filename:
+            self.pqc_key_input.setText(filename)
+    
     def send_email(self):
         """Send email with selected security level."""
         to_email = self.to_input.text().strip()
@@ -244,15 +284,37 @@ class ComposeWindow(QDialog):
                 )
             elif security_level == 3:
                 # For PQC, we need recipient's public keys
-                # In a real system, these would be fetched from a key server
-                # For MVP, we'll generate on the fly or show an error
-                QMessageBox.information(
-                    self, "PQC Keys Required",
-                    "Level 3 encryption requires recipient's public keys.\n"
-                    "For this MVP, please use Level 1, 2, or 4.\n"
-                    "Or ensure recipient keys are available."
+                pqc_key_file = self.pqc_key_input.text().strip()
+                if not pqc_key_file:
+                    QMessageBox.warning(
+                        self, "PQC Keys Required",
+                        "Level 3 encryption requires recipient's public keys.\n\n"
+                        "Please provide the path to recipient's public keys JSON file.\n"
+                        "You can generate keys using:\n"
+                        "  python pqc_toolkit.py generate <username>"
+                    )
+                    return
+                
+                # Load recipient's public keys
+                from pqcrypt_module.pqcrypto import PQCrypto
+                crypto = PQCrypto(512)
+                recipient_keys = crypto.load_keys_from_file(pqc_key_file)
+                
+                # Ensure we have user's private signing key
+                if 'signing_private' not in self.user_keys:
+                    QMessageBox.warning(
+                        self, "Missing Keys",
+                        "Your signing private key is not available.\n"
+                        "Please ensure you have generated your keypair."
+                    )
+                    return
+                
+                encrypted_message = self.encryption_manager.encrypt(
+                    message, 3,
+                    recipient_public_key=recipient_keys['encryption_public'],
+                    recipient_signing_key=recipient_keys['signing_public'],
+                    sender_signing_private_key=self.user_keys['signing_private']
                 )
-                return
             elif security_level == 4:
                 encrypted_message = self.encryption_manager.encrypt(message, security_level)
             
@@ -289,16 +351,37 @@ class EmailFetchThread(QThread):
     emails_fetched = pyqtSignal(list)
     error_occurred = pyqtSignal(str)
     
-    def __init__(self, email_credentials):
+    def __init__(self, email_credentials, folder='inbox'):
         super().__init__()
         self.email_credentials = email_credentials
+        self.folder = folder
+    
+    def detect_security_level(self, body):
+        """Detect security level from message body."""
+        try:
+            # Try to detect if it's a QuMail encrypted message
+            if body and body.strip():
+                # Check if it looks like base64
+                import re
+                if re.match(r'^[A-Za-z0-9+/]+=*$', body.strip()):
+                    try:
+                        # Try to decode and parse as JSON
+                        decoded = base64.b64decode(body.strip().encode('ascii')).decode('utf-8')
+                        data = json.loads(decoded)
+                        if 'level' in data and 'version' in data:
+                            return str(data['level'])
+                    except:
+                        pass
+        except:
+            pass
+        return None
     
     def run(self):
         """Fetch emails from IMAP server."""
         try:
             mail = imaplib.IMAP4_SSL(self.email_credentials['imap_server'])
             mail.login(self.email_credentials['email'], self.email_credentials['password'])
-            mail.select('inbox')
+            mail.select(self.folder)
             
             # Search for recent emails
             status, messages = mail.search(None, 'ALL')
@@ -322,12 +405,37 @@ class EmailFetchThread(QThread):
                             else:
                                 subject = decoded_subject[0]
                         
+                        # Get security level from header or detect from body
+                        security_level = msg.get('X-QuMail-Security-Level')
+                        if not security_level or security_level == 'Unknown':
+                            # Try to detect from message body
+                            body = ""
+                            if msg.is_multipart():
+                                for part in msg.walk():
+                                    if part.get_content_type() == "text/plain":
+                                        try:
+                                            body = part.get_payload(decode=True).decode()
+                                            break
+                                        except:
+                                            pass
+                            else:
+                                try:
+                                    body = msg.get_payload(decode=True).decode()
+                                except:
+                                    body = msg.get_payload()
+                            
+                            detected_level = self.detect_security_level(body)
+                            if detected_level:
+                                security_level = detected_level
+                            else:
+                                security_level = '4'  # Default to Level 4 for non-QuMail
+                        
                         emails.append({
                             'id': email_id.decode(),
                             'from': msg['from'],
                             'subject': subject or "(No Subject)",
                             'date': msg['date'],
-                            'security_level': msg.get('X-QuMail-Security-Level', 'Unknown'),
+                            'security_level': security_level,
                             'message': msg
                         })
             
@@ -388,7 +496,27 @@ class MainWindow(QMainWindow):
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
         
-        layout = QVBoxLayout()
+        layout = QHBoxLayout()  # Changed to horizontal to add sidebar
+        
+        # Left sidebar for folders
+        sidebar_layout = QVBoxLayout()
+        sidebar_label = QLabel("Folders")
+        sidebar_label.setFont(QFont("Arial", 14, QFont.Weight.Bold))
+        sidebar_layout.addWidget(sidebar_label)
+        
+        self.folder_list = QListWidget()
+        self.folder_list.setMaximumWidth(200)
+        folders = ["INBOX", "[Gmail]/Sent Mail", "[Gmail]/Drafts", "[Gmail]/Trash", "[Gmail]/All Mail"]
+        for folder in folders:
+            self.folder_list.addItem(folder)
+        self.folder_list.setCurrentRow(0)
+        self.folder_list.currentItemChanged.connect(self.on_folder_changed)
+        sidebar_layout.addWidget(self.folder_list)
+        
+        layout.addLayout(sidebar_layout)
+        
+        # Main content area
+        main_layout = QVBoxLayout()
         
         # Header
         header_layout = QHBoxLayout()
@@ -402,7 +530,7 @@ class MainWindow(QMainWindow):
         user_label = QLabel(f"Logged in as: {self.email_credentials['email']}")
         header_layout.addWidget(user_label)
         
-        layout.addLayout(header_layout)
+        main_layout.addLayout(header_layout)
         
         # Toolbar
         toolbar_layout = QHBoxLayout()
@@ -418,27 +546,39 @@ class MainWindow(QMainWindow):
         
         toolbar_layout.addStretch()
         
-        layout.addLayout(toolbar_layout)
+        main_layout.addLayout(toolbar_layout)
         
         # Email list
-        list_label = QLabel("Inbox")
-        list_label.setFont(QFont("Arial", 14, QFont.Weight.Bold))
-        layout.addWidget(list_label)
+        self.list_label = QLabel("Inbox")
+        self.list_label.setFont(QFont("Arial", 14, QFont.Weight.Bold))
+        main_layout.addWidget(self.list_label)
         
         self.email_list = QListWidget()
         self.email_list.itemDoubleClicked.connect(self.view_email)
-        layout.addWidget(self.email_list)
+        main_layout.addWidget(self.email_list)
         
         # Status bar
         self.status_label = QLabel("Ready")
-        layout.addWidget(self.status_label)
+        main_layout.addWidget(self.status_label)
         
+        layout.addLayout(main_layout)
         central_widget.setLayout(layout)
+        
+        # Store current folder
+        self.current_folder = "INBOX"
+    
+    def on_folder_changed(self, current, previous):
+        """Handle folder selection change."""
+        if current:
+            folder = current.text()
+            self.current_folder = folder
+            self.list_label.setText(folder)
+            self.fetch_emails()
     
     def fetch_emails(self):
         """Fetch emails in background thread."""
         self.status_label.setText("Fetching emails...")
-        self.fetch_thread = EmailFetchThread(self.email_credentials)
+        self.fetch_thread = EmailFetchThread(self.email_credentials, self.current_folder)
         self.fetch_thread.emails_fetched.connect(self.display_emails)
         self.fetch_thread.error_occurred.connect(self.show_fetch_error)
         self.fetch_thread.start()

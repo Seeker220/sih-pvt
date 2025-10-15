@@ -58,6 +58,15 @@ QuMail provides **four distinct security levels**:
 - Security level selector
 - Automatic encryption/decryption
 - Works with Gmail, Outlook, etc.
+- Folder support (Inbox, Sent, Drafts, Trash)
+
+#### 4. PQC Toolkit
+- Standalone command-line utility
+- Generate PQC keypairs (ML-KEM + ML-DSA)
+- Decrypt Level 3 encrypted messages
+- Verify digital signatures
+- Export/import keys as JSON files
+- See [PQC_TOOLKIT_README.md](PQC_TOOLKIT_README.md) for details
 
 ## 🚀 Quick Start
 
@@ -126,6 +135,8 @@ For detailed setup instructions, see **[SETUP.md](SETUP.md)**
 ## 📚 Documentation
 
 - **[SETUP.md](SETUP.md)** - Complete installation and usage guide
+- **[DEMO_GUIDE.md](DEMO_GUIDE.md)** - Comprehensive demo guide for all 4 security levels
+- **[PQC_TOOLKIT_README.md](PQC_TOOLKIT_README.md)** - PQC Toolkit usage guide
 - **[key_manager/README.md](key_manager/README.md)** - Key Manager API documentation
 - **[qumail/README.md](qumail/README.md)** - QuMail application details
 - **[pqcrypt_module/README.md](pqcrypt_module/README.md)** - PQC cryptography documentation
@@ -175,6 +186,67 @@ This tests:
 - PQCrypto module (ML-KEM + ML-DSA)
 - EncryptionManager (all 4 security levels)
 
+### Demo All Security Levels
+
+For a comprehensive guide on testing all 4 security levels, see **[DEMO_GUIDE.md](DEMO_GUIDE.md)**.
+
+Quick test of each level:
+
+**Level 4 (Plaintext):**
+```bash
+python3 << 'EOF'
+from qumail.encryption_manager import EncryptionManager
+em = EncryptionManager()
+msg = "Hello World"
+encrypted = em.encrypt(msg, 4)
+print(f"Encrypted: {encrypted}")
+decrypted = em.decrypt(encrypted, 4)
+print(f"Decrypted: {decrypted}")
+EOF
+```
+
+**Level 1 (OTP):**
+```bash
+python3 << 'EOF'
+from qumail.encryption_manager import EncryptionManager
+em = EncryptionManager()
+msg = "Secret message"
+encrypted = em.encrypt(msg, 1, sender_email="alice@test.com", recipient_email="bob@test.com")
+decrypted = em.decrypt(encrypted, 1, sender_email="alice@test.com", recipient_email="bob@test.com")
+print(f"Success: {msg == decrypted}")
+EOF
+```
+
+**Level 3 (PQC):**
+```bash
+# Generate keypairs
+python pqc_toolkit.py generate alice
+python pqc_toolkit.py generate bob
+
+# Test encryption/decryption in Python
+python3 << 'EOF'
+from qumail.encryption_manager import EncryptionManager
+from pqcrypt_module.pqcrypto import PQCrypto
+
+crypto = PQCrypto(512)
+alice_keys = crypto.load_keys_from_file('alice_private_keys.json')
+bob_keys = crypto.load_keys_from_file('bob_private_keys.json')
+
+em = EncryptionManager()
+msg = "PQC encrypted message"
+encrypted = em.encrypt(msg, 3,
+    recipient_public_key=bob_keys['encryption_public'],
+    recipient_signing_key=bob_keys['signing_public'],
+    sender_signing_private_key=alice_keys['signing_private'])
+
+# Save and decrypt with toolkit
+with open('test_msg.txt', 'w') as f:
+    f.write(encrypted)
+EOF
+
+python pqc_toolkit.py decrypt test_msg.txt bob_private_keys.json alice_public_keys.json
+```
+
 ### Demo Script
 
 See the EncryptionManager in action:
@@ -197,21 +269,6 @@ python key_manager/key_manager.py
 
 # In another terminal, test the API
 curl http://localhost:8001/api/v1/keys/alice-bob/dec_keys
-```
-
-### Test EncryptionManager
-
-```bash
-python3 << 'EOF'
-from qumail.encryption_manager import EncryptionManager
-
-em = EncryptionManager()
-
-# Test Level 4 (No Security)
-encrypted = em.encrypt("Hello World", 4)
-decrypted = em.decrypt(encrypted, 4)
-print(f"Success: {decrypted}")
-EOF
 ```
 
 ### Test PQCrypto Module
@@ -244,8 +301,11 @@ sih-pvt/
 │   ├── decrypt_message.py # Decryption utility
 │   ├── requirements.txt
 │   └── README.md
+├── pqc_toolkit.py         # Standalone PQC toolkit
 ├── requirements.txt       # All dependencies
 ├── SETUP.md              # Detailed setup guide
+├── DEMO_GUIDE.md         # Comprehensive demo guide for all security levels
+├── PQC_TOOLKIT_README.md # PQC Toolkit documentation
 ├── README.md             # This file
 ├── test_qumail.py        # Integration test suite
 ├── demo_encryption.py    # Demo/example script
@@ -259,8 +319,10 @@ sih-pvt/
 - **encryption_manager.py**: Core crypto module with all 4 security levels
 - **qumail_app.py**: Main desktop GUI application
 - **pqcrypto.py**: PQC implementation (ML-KEM + ML-DSA)
+- **pqc_toolkit.py**: Standalone command-line utility for PQC operations
 - **test_qumail.py**: Automated test suite
 - **demo_encryption.py**: Example usage of EncryptionManager
+- **DEMO_GUIDE.md**: Complete guide for testing all security levels
 
 ## 🔐 Security Standards
 

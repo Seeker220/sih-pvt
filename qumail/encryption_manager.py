@@ -368,23 +368,13 @@ class EncryptionManager:
     
     def _encrypt_level4(self, message: str) -> str:
         """Level 4: No encryption (plaintext)."""
-        payload = {
-            "version": "1.0.0",
-            "level": 4,
-            "algorithm": "NONE",
-            "message": message
-        }
-        
-        return base64.b64encode(json.dumps(payload).encode('utf-8')).decode('ascii')
+        # Return the message as-is without any encoding
+        return message
     
     def _decrypt_level4(self, ciphertext: str) -> str:
         """Level 4: No decryption (plaintext)."""
-        payload = json.loads(base64.b64decode(ciphertext.encode('ascii')).decode('utf-8'))
-        
-        if payload.get('level') != 4:
-            raise ValueError("Payload is not Level 4 (plaintext)")
-        
-        return payload['message']
+        # Just return the message as-is
+        return ciphertext
 
 
 # ========== HELPER FUNCTIONS ==========
