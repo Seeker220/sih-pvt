@@ -158,6 +158,37 @@ For detailed setup instructions, see **[SETUP.md](SETUP.md)**
 
 ## 🧪 Testing
 
+### Comprehensive Test Suite
+
+Run the full integration test suite:
+
+```bash
+# Start Key Manager first
+python key_manager/key_manager.py
+
+# In another terminal, run tests
+python test_qumail.py
+```
+
+This tests:
+- Key Manager API endpoints
+- PQCrypto module (ML-KEM + ML-DSA)
+- EncryptionManager (all 4 security levels)
+
+### Demo Script
+
+See the EncryptionManager in action:
+
+```bash
+# Start Key Manager first
+python key_manager/key_manager.py
+
+# In another terminal, run demo
+python demo_encryption.py
+```
+
+This demonstrates all four security levels with example code.
+
 ### Test Key Manager
 
 ```bash
@@ -199,20 +230,37 @@ python decrypt_message.py bob alice encrypted_message_from_alice_to_bob.json
 sih-pvt/
 ├── key_manager/           # Key Manager simulator
 │   ├── key_manager.py     # ETSI GS QKD 014 API
-│   └── requirements.txt
+│   ├── requirements.txt
+│   └── README.md
 ├── qumail/                # Main application
-│   ├── qumail_app.py      # Desktop GUI
-│   └── encryption_manager.py  # Crypto module
+│   ├── qumail_app.py      # Desktop GUI (PyQt6)
+│   ├── encryption_manager.py  # Crypto module
+│   ├── __init__.py
+│   └── README.md
 ├── pqcrypt_module/        # Post-Quantum Crypto
-│   ├── pqcrypto.py        # ML-KEM + ML-DSA
-│   ├── keygen.py
-│   ├── encrypt_message.py
-│   └── decrypt_message.py
+│   ├── pqcrypto.py        # ML-KEM + ML-DSA implementation
+│   ├── keygen.py          # Key generation utility
+│   ├── encrypt_message.py # Encryption utility
+│   ├── decrypt_message.py # Decryption utility
+│   ├── requirements.txt
+│   └── README.md
 ├── requirements.txt       # All dependencies
 ├── SETUP.md              # Detailed setup guide
+├── README.md             # This file
+├── test_qumail.py        # Integration test suite
+├── demo_encryption.py    # Demo/example script
 ├── start_qumail.sh       # Linux/macOS launcher
 └── start_qumail.bat      # Windows launcher
 ```
+
+### Key Files Explained
+
+- **key_manager.py**: FastAPI server simulating QKD system
+- **encryption_manager.py**: Core crypto module with all 4 security levels
+- **qumail_app.py**: Main desktop GUI application
+- **pqcrypto.py**: PQC implementation (ML-KEM + ML-DSA)
+- **test_qumail.py**: Automated test suite
+- **demo_encryption.py**: Example usage of EncryptionManager
 
 ## 🔐 Security Standards
 
