@@ -1,0 +1,19 @@
+# PQCrypto - Post-Quantum Cryptography Library Requirements
+# Generated: 2025-10-02 15:23:26 UTC
+# User: Seeker220
+
+# Post-Quantum Cryptography Algorithms
+kyber-py>=1.0.0
+dilithium-py>=1.0.0
+
+# Symmetric Cryptography
+cryptography>=41.0.0
+
+# Standard Library Dependencies (included for completeness)
+# These are typically included with Python but listed for clarity
+# json (built-in)
+# base64 (built-in)
+# os (built-in)
+# sys (built-in)
+# datetime (built-in)
+# typing (built-in since Python 3.5)
