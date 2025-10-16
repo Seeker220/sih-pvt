@@ -136,6 +136,7 @@ For detailed setup instructions, see **[SETUP.md](SETUP.md)**
 
 - **[SETUP.md](SETUP.md)** - Complete installation and usage guide
 - **[DEMO_GUIDE.md](DEMO_GUIDE.md)** - Comprehensive demo guide for all 4 security levels
+- **[DISTRIBUTED_ARCHITECTURE.md](DISTRIBUTED_ARCHITECTURE.md)** - Production deployment and distributed key management guide
 - **[PQC_TOOLKIT_README.md](PQC_TOOLKIT_README.md)** - PQC Toolkit usage guide
 - **[key_manager/README.md](key_manager/README.md)** - Key Manager API documentation
 - **[qumail/README.md](qumail/README.md)** - QuMail application details
@@ -354,6 +355,21 @@ For production use, implement:
 - Public key infrastructure for Level 3
 - Certificate validation
 - Comprehensive logging and auditing
+
+### Production Deployment
+
+**Important**: The current MVP runs on localhost. For distributed deployment:
+
+- **Levels 1 & 2** (Quantum Keys): Require centralized Key Distribution Server or QKD network
+  - On localhost: Both users access the same Key Manager (works)
+  - Different computers: Need shared KDS or QKD hardware (see [DISTRIBUTED_ARCHITECTURE.md](DISTRIBUTED_ARCHITECTURE.md))
+
+- **Level 3** (PQC): Works across different computers
+  - Uses public-key cryptography (ML-KEM + ML-DSA)
+  - Public keys can be exchanged via email, key servers, or in-person
+  - No centralized server required
+
+For detailed information on production deployment, key distribution strategies, and QKD integration, see **[DISTRIBUTED_ARCHITECTURE.md](DISTRIBUTED_ARCHITECTURE.md)**.
 
 ## 🛠️ Technology Stack
 
