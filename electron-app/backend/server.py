@@ -13,11 +13,17 @@ from email.mime.multipart import MIMEMultipart
 from email.header import decode_header
 import json
 import base64
+import binascii
+import logging
 from typing import Optional, List, Dict
 
 from fastapi import FastAPI, HTTPException, Body
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+# Set up logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # Add parent directories to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
@@ -42,6 +48,171 @@ app.add_middleware(
 # Global encryption manager
 encryption_manager = None
 user_keys = {}
+
+def detect_ciphertext_format(ciphertext: str) -> int:
+    """
+    Detect the actual encryption format of a ciphertext by examining its structure.
+    
+    Returns:
+        int: Security level (1-4) or 0 if cannot detect
+    """
+    if not ciphertext or not ciphertext.strip():
+        return 4  # Plaintext or empty
+    
+    try:
+        # Remove whitespace/newlines that might have been added by email client
+        ciphertext_clean = ''.join(ciphertext.split())
+        
+        # Try to decode as base64
+        try:
+            decoded = base64.b64decode(ciphertext_clean.encode('ascii'))
+            payload = json.loads(decoded.decode('utf-8'))
+            
+            # Check if it's a valid QuMail payload
+            if isinstance(payload, dict) and 'level' in payload:
+                return payload['level']
+                
+        except (binascii.Error, json.JSONDecodeError, UnicodeDecodeError):
+            pass
+        
+        # If base64 decode fails, check for obvious patterns
+        if ciphertext_clean.startswith('ey'):  # Common base64 prefix
+            return 3  # Likely encrypted but format unclear, assume PQC
+        
+        # If it looks like regular text
+        if all(ord(c) < 128 for c in ciphertext[:100]):  # ASCII chars
+            return 4  # Plaintext
+            
+        return 0  # Cannot detect
+        
+    except Exception as e:
+        logger.error(f"Error detecting ciphertext format: {e}")
+        return 0
+
+def try_decrypt_with_fallback(
+    ciphertext: str,
+    requested_level: int,
+    sender_email: str = None,
+    recipient_email: str = None,
+    recipient_private_key_file: str = None,
+    sender_public_key_file: str = None
+) -> str:
+    """
+    Try to decrypt with the requested level, then fallback to other levels if needed.
+    """
+    global encryption_manager, user_keys
+    
+    # Prepare decryption attempts in order of preference
+    attempts = []
+    
+    # Primary attempt: Use requested level
+    attempts.append(("Requested Level", requested_level))
+    
+    # Detect actual format and add as secondary attempt if different
+    detected_level = detect_ciphertext_format(ciphertext)
+    if detected_level > 0 and detected_level != requested_level:
+        attempts.append(("Detected Format", detected_level))
+    
+    # Add fallback attempts for common cases
+    for level in [3, 2, 1, 4]:  # PQC, AES, OTP, Plaintext
+        if level not in [requested_level, detected_level]:
+            attempts.append(("Fallback", level))
+    
+    last_error = None
+    
+    for attempt_name, level in attempts:
+        try:
+            print(f"[DEBUG] Trying {attempt_name} - Level {level}")
+            
+            if level == 1 or level == 2:
+                if not sender_email or not recipient_email:
+                    print(f"  Skipping Level {level}: Missing email addresses")
+                    continue
+                
+                decrypted = encryption_manager.decrypt(
+                    ciphertext,
+                    level,
+                    sender_email=sender_email,
+                    recipient_email=recipient_email
+                )
+                print(f"  SUCCESS: Decrypted with Level {level}")
+                return decrypted
+                
+            elif level == 3:
+                # Try automatic decryption with loaded keys first
+                if 'encryption_private' in user_keys:
+                    try:
+                        print(f"    Found user encryption_private key")
+                        # Try to load sender's public key from standard location
+                        if sender_email:
+                            sender_email_user = sender_email.split('@')[0]
+                            print(f"    Sender email: {sender_email}, user: {sender_email_user}")
+                            sender_public_file = os.path.join(
+                                os.path.expanduser('~'), '.qumail', 'keys',
+                                f"{sender_email_user}_public_keys.json"
+                            )
+                            
+                            print(f"    Looking for sender key file: {sender_public_file}")
+                            if os.path.exists(sender_public_file):
+                                print(f"    Found sender key file, loading...")
+                                sender_keys = PQCrypto(512).load_keys_from_file(sender_public_file)
+                                print(f"    Loaded sender keys: {list(sender_keys.keys())}")
+                                
+                                decrypted = encryption_manager.decrypt(
+                                    ciphertext,
+                                    3,
+                                    recipient_private_key=user_keys['encryption_private'],
+                                    sender_verification_key=sender_keys['signing_public']
+                                )
+                                print(f"  SUCCESS: Decrypted with Level 3 (auto keys)")
+                                return decrypted
+                            else:
+                                print(f"    Sender key file not found at {sender_public_file}")
+                        else:
+                            print(f"    No sender_email provided for Level 3 auto decryption")
+                    except Exception as e:
+                        print(f"  Failed Level 3 auto decryption: {str(e)}")
+                        import traceback
+                        traceback.print_exc()
+                else:
+                    print(f"    No encryption_private key in user_keys: {list(user_keys.keys())}")
+                
+                # Try manual decryption with provided key files
+                if recipient_private_key_file and sender_public_key_file:
+                    try:
+                        crypto = PQCrypto(512)
+                        recipient_keys = crypto.load_keys_from_file(recipient_private_key_file)
+                        sender_keys = crypto.load_keys_from_file(sender_public_key_file)
+                        
+                        decrypted = encryption_manager.decrypt(
+                            ciphertext,
+                            3,
+                            recipient_private_key=recipient_keys['encryption_private'],
+                            sender_verification_key=sender_keys['signing_public']
+                        )
+                        print(f"  SUCCESS: Decrypted with Level 3 (manual keys)")
+                        return decrypted
+                    except Exception as e:
+                        print(f"  Failed Level 3 manual decryption: {str(e)}")
+                        import traceback
+                        traceback.print_exc()
+                        
+            elif level == 4:
+                decrypted = encryption_manager.decrypt(ciphertext, level)
+                print(f"  SUCCESS: Decrypted with Level 4 (plaintext)")
+                return decrypted
+                
+        except Exception as e:
+            error_msg = str(e)
+            print(f"  FAILED Level {level}: {error_msg}")
+            last_error = e
+            continue
+    
+    # If all attempts failed
+    if last_error:
+        raise last_error
+    else:
+        raise ValueError("Could not decrypt message with any security level")
 
 # Pydantic models
 class LoginRequest(BaseModel):
@@ -120,7 +291,9 @@ async def login(request: LoginRequest):
             public_keys = crypto.load_keys_from_file(public_key_file)
             private_keys = crypto.load_keys_from_file(private_key_file)
             user_keys = {**public_keys, **private_keys}
-        except:
+            print(f"[DEBUG] Loaded user keys: {list(user_keys.keys())}")
+        except Exception as e:
+            print(f"[DEBUG] Failed to load keys: {e}")
             user_keys = {}
         
         return {
@@ -293,70 +466,31 @@ async def decrypt_message(request: DecryptRequest):
         raise HTTPException(status_code=400, detail="Not logged in. Please login first.")
     
     try:
-        if request.security_level == 1 or request.security_level == 2:
-            if not request.sender_email or not request.recipient_email:
-                raise HTTPException(
-                    status_code=400,
-                    detail="sender_email and recipient_email required for Level 1 & 2"
-                )
+        # Debug logging
+        print(f"[DEBUG] Decryption request:")
+        print(f"  Security Level: {request.security_level}")
+        print(f"  Sender Email: {request.sender_email}")
+        print(f"  Recipient Email: {request.recipient_email}")
+        print(f"  Ciphertext length: {len(request.ciphertext) if request.ciphertext else 0}")
+        if request.ciphertext:
+            print(f"  Ciphertext preview: {request.ciphertext[:100]}...")
             
-            decrypted = encryption_manager.decrypt(
-                request.ciphertext,
-                request.security_level,
-                sender_email=request.sender_email,
-                recipient_email=request.recipient_email
-            )
-        elif request.security_level == 3:
-            if not request.recipient_private_key_file or not request.sender_public_key_file:
-                # Try automatic decryption with loaded keys
-                if 'encryption_private' not in user_keys:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="Recipient private key not available"
-                    )
-                
-                # Try to load sender's public key from standard location
-                if request.sender_email:
-                    sender_email_user = request.sender_email.split('@')[0]
-                    sender_public_file = os.path.join(
-                        os.path.expanduser('~'), '.qumail', 'keys',
-                        f"{sender_email_user}_public_keys.json"
-                    )
-                    
-                    if os.path.exists(sender_public_file):
-                        sender_keys = PQCrypto(512).load_keys_from_file(sender_public_file)
-                        decrypted = encryption_manager.decrypt(
-                            request.ciphertext,
-                            3,
-                            recipient_private_key=user_keys['encryption_private'],
-                            sender_verification_key=sender_keys['signing_public']
-                        )
-                    else:
-                        raise HTTPException(
-                            status_code=400,
-                            detail="Sender's public key file not found. Manual decryption required."
-                        )
-                else:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="recipient_private_key_file and sender_public_key_file required for Level 3"
-                    )
-            else:
-                # Manual decryption with provided key files
-                crypto = PQCrypto(512)
-                recipient_keys = crypto.load_keys_from_file(request.recipient_private_key_file)
-                sender_keys = crypto.load_keys_from_file(request.sender_public_key_file)
-                
-                decrypted = encryption_manager.decrypt(
-                    request.ciphertext,
-                    3,
-                    recipient_private_key=recipient_keys['encryption_private'],
-                    sender_verification_key=sender_keys['signing_public']
-                )
-        elif request.security_level == 4:
-            decrypted = encryption_manager.decrypt(request.ciphertext, request.security_level)
-        else:
-            raise HTTPException(status_code=400, detail="Invalid security level")
+        # Try to detect actual format
+        actual_format = detect_ciphertext_format(request.ciphertext)
+        print(f"  Detected format: {actual_format}")
+        
+        if actual_format != request.security_level:
+            print(f"  WARNING: Detected format ({actual_format}) != requested level ({request.security_level})")
+
+        # Try decryption with automatic fallback
+        decrypted = try_decrypt_with_fallback(
+            request.ciphertext,
+            request.security_level,
+            sender_email=request.sender_email,
+            recipient_email=request.recipient_email,
+            recipient_private_key_file=request.recipient_private_key_file,
+            sender_public_key_file=request.sender_public_key_file
+        )
         
         return {
             "success": True,

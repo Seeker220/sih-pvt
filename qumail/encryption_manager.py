@@ -235,22 +235,28 @@ class EncryptionManager:
     
     def _aes_decrypt(self, ciphertext: bytes, key: bytes, iv: bytes) -> bytes:
         """AES-256 decryption in CBC mode."""
-        # Ensure key is 32 bytes for AES-256
-        if len(key) < 32:
-            key = key + b'\x00' * (32 - len(key))
-        else:
-            key = key[:32]
-        
-        # Decrypt
-        cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
-        decryptor = cipher.decryptor()
-        padded_data = decryptor.update(ciphertext) + decryptor.finalize()
-        
-        # Unpad
-        unpadder = padding.PKCS7(128).unpadder()
-        plaintext = unpadder.update(padded_data) + unpadder.finalize()
-        
-        return plaintext
+        try:
+            # Ensure key is 32 bytes for AES-256
+            if len(key) < 32:
+                key = key + b'\x00' * (32 - len(key))
+            else:
+                key = key[:32]
+            
+            # Decrypt
+            cipher = Cipher(algorithms.AES(key), modes.CBC(iv), backend=default_backend())
+            decryptor = cipher.decryptor()
+            padded_data = decryptor.update(ciphertext) + decryptor.finalize()
+            
+            # Unpad
+            unpadder = padding.PKCS7(128).unpadder()
+            plaintext = unpadder.update(padded_data) + unpadder.finalize()
+            
+            return plaintext
+        except Exception as e:
+            if "Invalid padding bytes" in str(e):
+                raise ValueError(f"AES decryption failed: Invalid padding. This usually means wrong key or corrupted ciphertext. Original error: {str(e)}")
+            else:
+                raise ValueError(f"AES decryption failed: {str(e)}")
     
     def _encrypt_level2(self, message: str, recipient_email: str, sender_email: str) -> str:
         """Level 2: AES-256 encryption using KM key."""
@@ -386,27 +392,64 @@ class EncryptionManager:
         if not all([recipient_private_key, sender_verification_key]):
             raise ValueError("recipient_private_key and sender_verification_key required for Level 3")
         
-        # Unpack data
-        pqc_data = self.unpack_pqc_data(ciphertext)
-        
-        # Decrypt using pqcrypt module
-        plaintext = self.pqc.decrypt(
-            pqc_data['kem_ciphertext'],
-            pqc_data['encrypted_message'],
-            recipient_private_key
-        )
-        
-        # Verify signature
-        is_valid = self.pqc.verify_signature(
-            plaintext,
-            pqc_data['signature'],
-            sender_verification_key
-        )
-        
-        if not is_valid:
-            raise ValueError("Signature verification failed! Message may be tampered.")
-        
-        return plaintext
+        try:
+            # Unpack data
+            print(f"[DEBUG] Level 3 decrypt: Unpacking PQC data...")
+            pqc_data = self.unpack_pqc_data(ciphertext)
+            print(f"[DEBUG] Level 3 decrypt: Unpacked data keys: {list(pqc_data.keys())}")
+            
+            # Check security level compatibility
+            payload_security_level = pqc_data.get('security_level', 512)
+            print(f"[DEBUG] Level 3 decrypt: Payload security level: {payload_security_level}, Current: {self.security_level}")
+            
+            if payload_security_level != self.security_level:
+                print(f"[WARNING] Security level mismatch! Payload: {payload_security_level}, Decryptor: {self.security_level}")
+                # Try creating a PQCrypto instance with the correct security level
+                print(f"[DEBUG] Level 3 decrypt: Creating PQCrypto with matching security level...")
+                temp_pqc = PQCrypto(payload_security_level)
+                plaintext = temp_pqc.decrypt(
+                    pqc_data['kem_ciphertext'],
+                    pqc_data['encrypted_message'],
+                    recipient_private_key
+                )
+                print(f"[DEBUG] Level 3 decrypt: PQC decrypt successful with matching security level")
+            else:
+                # Decrypt using pqcrypt module
+                print(f"[DEBUG] Level 3 decrypt: Calling PQC decrypt...")
+                plaintext = self.pqc.decrypt(
+                    pqc_data['kem_ciphertext'],
+                    pqc_data['encrypted_message'],
+                    recipient_private_key
+                )
+                print(f"[DEBUG] Level 3 decrypt: PQC decrypt successful")
+            
+            # Verify signature
+            print(f"[DEBUG] Level 3 decrypt: Verifying signature...")
+            if payload_security_level != self.security_level:
+                # Use the matching security level for signature verification too
+                is_valid = temp_pqc.verify_signature(
+                    plaintext,
+                    pqc_data['signature'],
+                    sender_verification_key
+                )
+            else:
+                is_valid = self.pqc.verify_signature(
+                    plaintext,
+                    pqc_data['signature'],
+                    sender_verification_key
+                )
+            print(f"[DEBUG] Level 3 decrypt: Signature valid: {is_valid}")
+            
+            if not is_valid:
+                raise ValueError("Signature verification failed! Message may be tampered.")
+            
+            return plaintext
+            
+        except Exception as e:
+            print(f"[DEBUG] Level 3 decrypt failed: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            raise
     
     # ========== LEVEL 4: NO SECURITY ==========
     

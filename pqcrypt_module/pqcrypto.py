@@ -144,19 +144,43 @@ class PQCrypto:
             Decrypted message as string
         """
         try:
+            print(f"[DEBUG] PQC decrypt: KEM ciphertext length: {len(kem_ciphertext)}")
+            print(f"[DEBUG] PQC decrypt: Encrypted message length: {len(encrypted_message)}")
+            print(f"[DEBUG] PQC decrypt: Private key length: {len(private_key)}")
+            
             # Step 1: Recover shared secret using ML-KEM
+            print(f"[DEBUG] PQC decrypt: Calling ML-KEM decaps...")
             recovered_secret = self.ml_kem.decaps(private_key, kem_ciphertext)
+            print(f"[DEBUG] PQC decrypt: ML-KEM decaps successful, secret length: {len(recovered_secret)}")
 
             # Step 2: Use recovered secret for AES decryption
+            print(f"[DEBUG] PQC decrypt: Creating Fernet cipher...")
             symmetric_key = base64.urlsafe_b64encode(recovered_secret)
+            print(f"[DEBUG] PQC decrypt: Symmetric key (first 16 bytes): {symmetric_key[:16]}")
             cipher = Fernet(symmetric_key)
+            
+            print(f"[DEBUG] PQC decrypt: Decrypting with Fernet...")
+            print(f"[DEBUG] PQC decrypt: Encrypted message preview: {encrypted_message[:50]}...")
             decrypted_bytes = cipher.decrypt(encrypted_message)
+            print(f"[DEBUG] PQC decrypt: Fernet decrypt successful")
+            
             decrypted_message = decrypted_bytes.decode('utf-8')
+            print(f"[DEBUG] PQC decrypt: UTF-8 decode successful")
 
             return decrypted_message
 
         except Exception as e:
-            raise ValueError(f"Decryption failed: {str(e)}")
+            error_str = str(e)
+            print(f"[DEBUG] PQC decrypt exception: {error_str}")
+            import traceback
+            traceback.print_exc()
+            
+            if "InvalidToken" in error_str or "Signature did not match digest" in error_str:
+                raise ValueError(f"PQC decryption failed: Invalid token or signature mismatch. This usually means wrong private key, corrupted ciphertext, or encrypted with different key. Original error: {error_str}")
+            elif "DecryptionFailedException" in error_str:
+                raise ValueError(f"PQC decryption failed: ML-KEM decapsulation failed. Check private key and KEM ciphertext. Original error: {error_str}")
+            else:
+                raise ValueError(f"PQC decryption failed: {error_str}")
 
     def decrypt_from_dict(self, encrypted_data: Dict[str, bytes], private_key: bytes) -> str:
         """
