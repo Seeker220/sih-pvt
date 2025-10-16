@@ -152,6 +152,168 @@ class LoginWindow(QDialog):
             )
 
 
+class DecryptPQCDialog(QDialog):
+    """Dialog for manually decrypting Level 3 (PQC) messages."""
+    
+    def __init__(self, parent, encrypted_message):
+        super().__init__(parent)
+        self.setWindowTitle("Decrypt PQC Message")
+        self.setMinimumWidth(600)
+        self.setMinimumHeight(400)
+        
+        self.encrypted_message = encrypted_message
+        self.decrypted_text = None
+        
+        self.init_ui()
+    
+    def init_ui(self):
+        layout = QVBoxLayout()
+        
+        # Title
+        title = QLabel("Decrypt Level 3 (PQC) Message")
+        title.setFont(QFont("Arial", 16, QFont.Weight.Bold))
+        layout.addWidget(title)
+        
+        instructions = QLabel(
+            "To decrypt this message, you need:\n"
+            "1. Your (recipient's) private keys JSON file\n"
+            "2. The sender's public keys JSON file"
+        )
+        instructions.setWordWrap(True)
+        layout.addWidget(instructions)
+        
+        layout.addSpacing(10)
+        
+        # Form fields
+        form_layout = QFormLayout()
+        
+        # Recipient private key field
+        recipient_key_layout = QHBoxLayout()
+        self.recipient_key_input = QLineEdit()
+        self.recipient_key_input.setPlaceholderText("Path to your private keys JSON file")
+        recipient_key_layout.addWidget(self.recipient_key_input)
+        
+        recipient_browse = QPushButton("Browse...")
+        recipient_browse.clicked.connect(lambda: self.browse_key_file(self.recipient_key_input, "Select Your Private Keys File"))
+        recipient_key_layout.addWidget(recipient_browse)
+        
+        form_layout.addRow("Your Private Keys:", recipient_key_layout)
+        
+        # Sender public key field
+        sender_key_layout = QHBoxLayout()
+        self.sender_key_input = QLineEdit()
+        self.sender_key_input.setPlaceholderText("Path to sender's public keys JSON file")
+        sender_key_layout.addWidget(self.sender_key_input)
+        
+        sender_browse = QPushButton("Browse...")
+        sender_browse.clicked.connect(lambda: self.browse_key_file(self.sender_key_input, "Select Sender's Public Keys File"))
+        sender_key_layout.addWidget(sender_browse)
+        
+        form_layout.addRow("Sender's Public Keys:", sender_key_layout)
+        
+        layout.addLayout(form_layout)
+        
+        # Result area
+        layout.addWidget(QLabel("Decrypted Message:"))
+        self.result_text = QTextEdit()
+        self.result_text.setReadOnly(True)
+        self.result_text.setPlaceholderText("Decrypted message will appear here...")
+        layout.addWidget(self.result_text)
+        
+        # Buttons
+        button_layout = QHBoxLayout()
+        
+        decrypt_btn = QPushButton("Decrypt")
+        decrypt_btn.clicked.connect(self.decrypt_message)
+        decrypt_btn.setStyleSheet("background-color: #4CAF50; color: white; padding: 10px;")
+        
+        close_btn = QPushButton("Close")
+        close_btn.clicked.connect(self.accept)
+        
+        button_layout.addWidget(close_btn)
+        button_layout.addWidget(decrypt_btn)
+        
+        layout.addLayout(button_layout)
+        
+        self.setLayout(layout)
+    
+    def browse_key_file(self, line_edit, title):
+        """Browse for a key file."""
+        from PyQt6.QtWidgets import QFileDialog
+        filename, _ = QFileDialog.getOpenFileName(
+            self,
+            title,
+            os.path.expanduser("~"),
+            "JSON Files (*.json);;All Files (*)"
+        )
+        if filename:
+            line_edit.setText(filename)
+    
+    def decrypt_message(self):
+        """Decrypt the PQC message."""
+        recipient_key_file = self.recipient_key_input.text().strip()
+        sender_key_file = self.sender_key_input.text().strip()
+        
+        if not recipient_key_file or not sender_key_file:
+            QMessageBox.warning(self, "Missing Keys", "Please provide both key files!")
+            return
+        
+        if not os.path.exists(recipient_key_file):
+            QMessageBox.warning(self, "File Not Found", f"Recipient key file not found:\n{recipient_key_file}")
+            return
+        
+        if not os.path.exists(sender_key_file):
+            QMessageBox.warning(self, "File Not Found", f"Sender key file not found:\n{sender_key_file}")
+            return
+        
+        try:
+            # Load keys
+            crypto = PQCrypto(512)
+            recipient_keys = crypto.load_keys_from_file(recipient_key_file)
+            sender_keys = crypto.load_keys_from_file(sender_key_file)
+            
+            # Ensure we have the required keys
+            if 'encryption_private' not in recipient_keys:
+                QMessageBox.warning(
+                    self, "Invalid Key File",
+                    "The recipient key file does not contain a private encryption key.\n"
+                    "Make sure you selected your PRIVATE keys file."
+                )
+                return
+            
+            if 'signing_public' not in sender_keys:
+                QMessageBox.warning(
+                    self, "Invalid Key File",
+                    "The sender key file does not contain a public signing key.\n"
+                    "Make sure you selected the sender's PUBLIC keys file."
+                )
+                return
+            
+            # Decrypt using EncryptionManager
+            em = EncryptionManager()
+            decrypted_text = em.decrypt(
+                self.encrypted_message,
+                3,
+                recipient_private_key=recipient_keys['encryption_private'],
+                sender_verification_key=sender_keys['signing_public']
+            )
+            
+            self.decrypted_text = decrypted_text
+            self.result_text.setPlainText(decrypted_text)
+            
+            QMessageBox.information(
+                self, "Success",
+                "Message decrypted and signature verified successfully!"
+            )
+            
+        except Exception as e:
+            QMessageBox.critical(
+                self, "Decryption Failed",
+                f"Failed to decrypt message:\n{str(e)}\n\n"
+                f"Make sure you have the correct keys and the message is a valid Level 3 encrypted message."
+            )
+
+
 class ComposeWindow(QDialog):
     """Compose new email window."""
     
@@ -381,7 +543,12 @@ class EmailFetchThread(QThread):
         try:
             mail = imaplib.IMAP4_SSL(self.email_credentials['imap_server'])
             mail.login(self.email_credentials['email'], self.email_credentials['password'])
-            mail.select(self.folder)
+            
+            # Select folder - handle special characters properly
+            # Gmail folders need to be quoted if they contain spaces or special chars
+            status, data = mail.select(f'"{self.folder}"' if ' ' in self.folder or '/' in self.folder else self.folder)
+            if status != 'OK':
+                raise Exception(f"Failed to select folder '{self.folder}': {data}")
             
             # Search for recent emails
             status, messages = mail.search(None, 'ALL')
@@ -634,6 +801,8 @@ class MainWindow(QMainWindow):
         
         # Try to decrypt if it's encrypted
         security_level = email_data['security_level']
+        decrypted = False
+        
         if security_level != 'Unknown' and security_level != '4':
             try:
                 level = int(security_level)
@@ -647,22 +816,90 @@ class MainWindow(QMainWindow):
                         recipient_email=self.email_credentials['email']
                     )
                     body = f"[DECRYPTED - Level {level}]\n\n{decrypted_body}"
+                    decrypted = True
+                elif level == 3:
+                    # For Level 3, try automatic decryption if keys are available
+                    try:
+                        sender_email_user = sender_email.split('@')[0]
+                        sender_public_file = os.path.join(
+                            os.path.expanduser('~'), '.qumail', 'keys', 
+                            f"{sender_email_user}_public_keys.json"
+                        )
+                        
+                        if os.path.exists(sender_public_file) and 'encryption_private' in self.user_keys:
+                            sender_keys = PQCrypto(512).load_keys_from_file(sender_public_file)
+                            decrypted_body = self.encryption_manager.decrypt(
+                                body,
+                                3,
+                                recipient_private_key=self.user_keys['encryption_private'],
+                                sender_verification_key=sender_keys['signing_public']
+                            )
+                            body = f"[DECRYPTED - Level 3 (PQC)]\n\n{decrypted_body}"
+                            decrypted = True
+                        else:
+                            body = f"[ENCRYPTED - Level 3 (PQC)]\n\nThis message is encrypted with Post-Quantum Cryptography.\nClick 'Decrypt PQC' to decrypt manually.\n\n{body[:100]}..."
+                    except:
+                        body = f"[ENCRYPTED - Level 3 (PQC)]\n\nThis message is encrypted with Post-Quantum Cryptography.\nClick 'Decrypt PQC' to decrypt manually.\n\n{body[:100]}..."
                 elif level == 4:
                     decrypted_body = self.encryption_manager.decrypt(body, level)
                     body = f"[PLAINTEXT]\n\n{decrypted_body}"
+                    decrypted = True
             except Exception as e:
                 body = f"[DECRYPTION FAILED: {str(e)}]\n\n{body}"
         
-        # Show in message box
-        msg_box = QMessageBox(self)
-        msg_box.setWindowTitle("Email Details")
-        msg_box.setText(f"From: {email_data['from']}\n"
-                       f"Subject: {email_data['subject']}\n"
-                       f"Date: {email_data['date']}\n"
-                       f"Security Level: {security_level}\n\n"
-                       f"Message:\n{body}")
-        msg_box.setDetailedText(body)
-        msg_box.exec()
+        # Create custom message box with decrypt button for Level 3
+        if security_level == '3' and not decrypted:
+            msg_box = QMessageBox(self)
+            msg_box.setWindowTitle("Email Details")
+            msg_box.setText(f"From: {email_data['from']}\n"
+                           f"Subject: {email_data['subject']}\n"
+                           f"Date: {email_data['date']}\n"
+                           f"Security Level: {security_level} (PQC)\n\n"
+                           f"Message:\n{body}")
+            msg_box.setDetailedText(body)
+            
+            # Add custom decrypt button
+            decrypt_btn = msg_box.addButton("Decrypt PQC", QMessageBox.ButtonRole.ActionRole)
+            msg_box.addButton(QMessageBox.StandardButton.Close)
+            
+            msg_box.exec()
+            
+            # Check if decrypt button was clicked
+            if msg_box.clickedButton() == decrypt_btn:
+                self.open_pqc_decrypt_dialog(email_data, body)
+        else:
+            # Show regular message box
+            msg_box = QMessageBox(self)
+            msg_box.setWindowTitle("Email Details")
+            msg_box.setText(f"From: {email_data['from']}\n"
+                           f"Subject: {email_data['subject']}\n"
+                           f"Date: {email_data['date']}\n"
+                           f"Security Level: {security_level}\n\n"
+                           f"Message:\n{body}")
+            msg_box.setDetailedText(body)
+            msg_box.exec()
+    
+    def open_pqc_decrypt_dialog(self, email_data, encrypted_body):
+        """Open the PQC decryption dialog."""
+        # Get email body again (raw)
+        msg = email_data['message']
+        body = ""
+        
+        if msg.is_multipart():
+            for part in msg.walk():
+                if part.get_content_type() == "text/plain":
+                    try:
+                        body = part.get_payload(decode=True).decode()
+                    except:
+                        body = part.get_payload()
+        else:
+            try:
+                body = msg.get_payload(decode=True).decode()
+            except:
+                body = msg.get_payload()
+        
+        dialog = DecryptPQCDialog(self, body)
+        dialog.exec()
 
 
 def main():

@@ -45,6 +45,14 @@ Welcome to the QuMail documentation! This index will help you find the right doc
   - Architecture decisions
   - Testing performed
 
+- **[DISTRIBUTED_ARCHITECTURE.md](DISTRIBUTED_ARCHITECTURE.md)** - Production deployment guide
+  - Localhost vs distributed architecture
+  - Key distribution strategies (5 approaches)
+  - Post-Quantum Cryptography key exchange
+  - QKD integration roadmap
+  - Security considerations
+  - Implementation phases
+
 ### Component Documentation
 
 - **[key_manager/README.md](key_manager/README.md)** - Key Manager API documentation
@@ -72,6 +80,7 @@ Welcome to the QuMail documentation! This index will help you find the right doc
 - **Install QuMail** → [SETUP.md](SETUP.md)
 - **Use Level 3 (PQC)** → [PQC_TOOLKIT_README.md](PQC_TOOLKIT_README.md)
 - **Understand the code** → [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md)
+- **Plan production deployment** → [DISTRIBUTED_ARCHITECTURE.md](DISTRIBUTED_ARCHITECTURE.md)
 - **Learn about security levels** → [README.md](README.md#features)
 - **Troubleshoot issues** → [DEMO_GUIDE.md](DEMO_GUIDE.md#troubleshooting)
 - **See API documentation** → [key_manager/README.md](key_manager/README.md)
@@ -206,6 +215,7 @@ See [QUICK_DEMO.md - Testing Checklist](QUICK_DEMO.md#testing-checklist)
 | Folder Support | [DEMO_GUIDE.md](DEMO_GUIDE.md) | Folder Support |
 | Troubleshooting | [DEMO_GUIDE.md](DEMO_GUIDE.md) | Troubleshooting |
 | Code Changes | [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md) | Technical Details |
+| Production Deploy | [DISTRIBUTED_ARCHITECTURE.md](DISTRIBUTED_ARCHITECTURE.md) | Full Guide |
 
 ## 🎓 Learning Path
 
@@ -226,16 +236,17 @@ See [QUICK_DEMO.md - Testing Checklist](QUICK_DEMO.md#testing-checklist)
 ### For Developers
 
 1. Read [IMPLEMENTATION_SUMMARY.md](IMPLEMENTATION_SUMMARY.md) - Understand changes
-2. Review component docs in subdirectories
-3. Study [ARCHITECTURE.md](ARCHITECTURE.md) - System design
-4. Check [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) - Project overview
+2. Review [DISTRIBUTED_ARCHITECTURE.md](DISTRIBUTED_ARCHITECTURE.md) - Production planning
+3. Review component docs in subdirectories
+4. Study [ARCHITECTURE.md](ARCHITECTURE.md) - System design
+5. Check [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) - Project overview
 
 ## 📊 Documentation Statistics
 
-- **Total Documentation Files**: 10+
-- **Total Documentation Lines**: 3,000+
+- **Total Documentation Files**: 11+
+- **Total Documentation Lines**: 3,600+
 - **User Guides**: 3
-- **Technical Guides**: 4
+- **Technical Guides**: 5
 - **Component Docs**: 3+
 - **Quick References**: 2
 
@@ -246,7 +257,7 @@ This documentation is maintained alongside the code. When features change:
 2. Related documentation is updated immediately
 3. All affected documents are checked for consistency
 
-Last Updated: October 15, 2025
+Last Updated: October 16, 2025
 
 ---
 
