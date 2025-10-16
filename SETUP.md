@@ -336,6 +336,40 @@ Files include:
 - `<username>_private_keys.json` (Keep secret!)
 - `<username>_public_keys.json` (Can be shared)
 
+### Key Manager Persistent Storage (MVP)
+
+**New in this version**: The Key Manager now stores quantum keys persistently to disk, simulating real QKD hardware behavior.
+
+**Features**:
+- Keys are automatically saved to `key_manager/key_storage.json`
+- Encrypted at rest using AES-256-GCM
+- Keys persist across server restarts
+- Level 1 and Level 2 encrypted messages remain readable after restart
+
+**Configuration** (via environment variables):
+```bash
+# Enable/disable persistence (default: enabled)
+export ENABLE_PERSISTENCE=true
+
+# Custom storage path (default: key_manager/key_storage.json)
+export KEY_STORAGE_PATH=/path/to/storage.json
+
+# Master key password (default: built-in for MVP)
+export MASTER_KEY_PASSWORD=your-secure-password
+```
+
+**Security Notes**:
+- ⚠️ For MVP demo purposes, the master key is hardcoded
+- 🔒 In production, use secure key management (HSM, vault, etc.)
+- 📝 This simulates how a real QKD system would store keys locally
+- 🔄 Keys are encrypted before saving and decrypted on load
+
+**How it works**:
+1. When a quantum key is generated (Level 1 or 2), it's saved to disk
+2. The storage file is encrypted with AES-256-GCM
+3. On server restart, keys are automatically loaded from disk
+4. Both sender and receiver get the same key, even after restart
+
 ---
 
 ## API Documentation
@@ -381,6 +415,12 @@ python decrypt_message.py testuser testuser encrypted_message_from_testuser_to_t
 
 ⚠️ **Important**: This is a **Minimum Viable Product (MVP)** for demonstration purposes.
 
+**MVP Persistent Storage**: 
+- The Key Manager now stores quantum keys to disk (encrypted with AES-256)
+- This simulates how real QKD hardware maintains keys in secure storage
+- Keys persist across server restarts, ensuring encrypted messages remain readable
+- Storage file: `key_manager/key_storage.json` (encrypted, do not edit manually)
+
 For production use, you must:
 1. Implement secure key storage (hardware security modules)
 2. Use a real QKD system instead of the simulator
@@ -389,6 +429,7 @@ For production use, you must:
 5. Implement secure key exchange for Level 3 (PQC)
 6. Add proper error handling and logging
 7. Conduct security audits
+8. Use proper secret management for the master encryption key (vault, HSM)
 
 ---
 

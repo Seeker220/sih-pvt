@@ -32,16 +32,56 @@ In the MVP, all components run on a single machine (localhost):
 │  │  QuMail GUI │───────▶│ Key Manager │       │
 │  │             │        │  (Port 8001)│       │
 │  └─────────────┘        └─────────────┘       │
-│         │                                       │
-│         │                                       │
-│         ▼                                       │
-│  ┌─────────────┐                               │
+│         │                      │               │
+│         │                      ▼               │
+│         ▼               key_storage.json       │
+│  ┌─────────────┐       (AES-256 encrypted)    │
 │  │IMAP/SMTP    │                               │
 │  │Email Server │                               │
 │  └─────────────┘                               │
 │                                                 │
 └────────────────────────────────────────────────┘
 ```
+
+### MVP Persistent Storage (New)
+
+**Key Manager now maintains persistent storage**:
+- Quantum keys (Level 1 & 2) are saved to disk: `key_manager/key_storage.json`
+- Storage is encrypted at rest using AES-256-GCM
+- Keys automatically load on server startup
+- This simulates how real QKD hardware stores keys in secure memory
+
+**Benefits**:
+- ✅ Encrypted messages remain readable after Key Manager restarts
+- ✅ Simulates real QKD system behavior (keys persist in hardware)
+- ✅ Enables realistic testing of Level 1 and Level 2 encryption
+- ✅ Graceful handling of corrupted storage (starts fresh)
+
+**Implementation Details**:
+```python
+# Storage format (before encryption):
+{
+  "alice-bob": {
+    "key": "base64_encoded_key",
+    "timestamp": "2025-10-16T18:07:28.629227",
+    "key_size": 256
+  }
+}
+
+# Encryption: AES-256-GCM with PBKDF2-derived master key
+# On disk: binary encrypted data (not human-readable)
+```
+
+**Configuration**:
+- `ENABLE_PERSISTENCE=true` (default: enabled for MVP)
+- `KEY_STORAGE_PATH=key_manager/key_storage.json`
+- `MASTER_KEY_PASSWORD` (hardcoded for MVP, use vault in production)
+
+**Production Considerations**:
+- 🔒 Use Hardware Security Module (HSM) for master key
+- 🔐 Implement key rotation policies
+- 📝 Add audit logging for key access
+- 🔄 Integrate with real QKD hardware key storage APIs
 
 ### Security Levels on Localhost
 
@@ -453,21 +493,42 @@ Alice ◀───Quantum Internet───▶ Bob
 - Implement access controls (OS-level permissions)
 - Secure deletion of used one-time pad keys
 
-**Implementation**:
+**MVP Implementation** (Key Manager Persistent Storage):
+The Key Manager now implements encrypted storage for quantum keys:
+- Keys saved to `key_manager/key_storage.json`
+- Encrypted with AES-256-GCM before writing to disk
+- Master key derived from password using PBKDF2-HMAC-SHA256
+- Automatic load on startup, auto-save on key operations
+- Graceful handling of corrupted files
+
+**Implementation Example**:
 ```python
-# Encrypt private keys before storing
-from cryptography.fernet import Fernet
+# Current MVP implementation in key_manager.py:
+# 1. Derive master key from password
+master_key = PBKDF2HMAC(algorithm=hashes.SHA256(), 
+                        length=32, salt=SALT, 
+                        iterations=100000)
 
-# Master key (derived from user password)
-master_key = Fernet.generate_key()
-f = Fernet(master_key)
+# 2. Encrypt storage data with AES-GCM
+aesgcm = AESGCM(master_key)
+nonce = os.urandom(12)
+ciphertext = aesgcm.encrypt(nonce, plaintext, None)
 
-# Encrypt private key
-encrypted_private_key = f.encrypt(private_key)
+# 3. Save to disk: nonce + ciphertext
+with open('key_storage.json', 'wb') as f:
+    f.write(nonce + ciphertext)
+```
 
-# Store encrypted key
-with open('private_key.enc', 'wb') as file:
-    file.write(encrypted_private_key)
+**Production Upgrade Path**:
+```python
+# For production, replace file storage with HSM:
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+# Use HSM for key storage and encryption
+hsm = HSMInterface()
+encrypted_key = hsm.encrypt(key_material)
+hsm.store_key(key_id, encrypted_key)
 ```
 
 ### Trust Model
