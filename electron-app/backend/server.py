@@ -364,6 +364,8 @@ async def decrypt_message(request: DecryptRequest):
         }
     
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Decryption failed: {str(e)}")
 
 if __name__ == "__main__":
