@@ -171,8 +171,11 @@ class EncryptionManager:
         if not sender_email or not recipient_email:
             raise ValueError("Both sender_email and recipient_email required for Level 1")
         
+        # Clean ciphertext (remove whitespace/newlines that might have been added by email client)
+        ciphertext_clean = ''.join(ciphertext.split())
+        
         # Unpack payload
-        payload = json.loads(base64.b64decode(ciphertext.strip().encode('ascii')).decode('utf-8'))
+        payload = json.loads(base64.b64decode(ciphertext_clean.encode('ascii')).decode('utf-8'))
         
         if payload.get('level') != 1:
             raise ValueError("Payload is not Level 1 encrypted")
@@ -268,8 +271,11 @@ class EncryptionManager:
         if not sender_email or not recipient_email:
             raise ValueError("Both sender_email and recipient_email required for Level 2")
         
+        # Clean ciphertext (remove whitespace/newlines that might have been added by email client)
+        ciphertext_clean = ''.join(ciphertext.split())
+        
         # Unpack payload
-        payload = json.loads(base64.b64decode(ciphertext.strip().encode('ascii')).decode('utf-8'))
+        payload = json.loads(base64.b64decode(ciphertext_clean.encode('ascii')).decode('utf-8'))
         
         if payload.get('level') != 2:
             raise ValueError("Payload is not Level 2 encrypted")
@@ -305,7 +311,10 @@ class EncryptionManager:
     
     def unpack_pqc_data(self, packed_data: str) -> Dict:
         """Unpack PQC data from transport string."""
-        payload = json.loads(base64.b64decode(packed_data.strip().encode('ascii')).decode('utf-8'))
+        # Clean packed_data (remove whitespace/newlines that might have been added by email client)
+        packed_data_clean = ''.join(packed_data.split())
+        
+        payload = json.loads(base64.b64decode(packed_data_clean.encode('ascii')).decode('utf-8'))
         
         if payload.get('level') != 3:
             raise ValueError("Payload is not Level 3 (PQC) encrypted")
