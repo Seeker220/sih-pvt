@@ -46,3 +46,6 @@ Thumbs.db
 encrypted_message*.txt
 encrypted_message*.json
 test_msg.txt
+
+# Key Manager persistent storage
+key_manager/key_storage.json
