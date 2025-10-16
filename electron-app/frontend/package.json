@@ -1,0 +1,18 @@
+{
+  "name": "qumail-electron",
+  "version": "1.0.0",
+  "description": "QuMail - Quantum Secure Email Client (Electron)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "keywords": ["qumail", "quantum", "secure", "email"],
+  "author": "QuMail Team",
+  "license": "MIT",
+  "dependencies": {
+    "electron": "^28.0.0",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {}
+}

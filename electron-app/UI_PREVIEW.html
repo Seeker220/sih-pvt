@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuMail Electron UI Preview</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: #f5f5f5;
+    }
+    
+    .preview-container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    
+    h1 {
+      text-align: center;
+      color: #2196F3;
+      margin-bottom: 30px;
+    }
+    
+    .screen-preview {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 30px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    }
+    
+    .screen-title {
+      font-size: 20px;
+      font-weight: bold;
+      color: #212121;
+      margin-bottom: 15px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #2196F3;
+    }
+    
+    /* Login Screen Preview */
+    .login-preview {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 500px;
+      border-radius: 12px;
+    }
+    
+    .login-box {
+      background: white;
+      border-radius: 12px;
+      padding: 40px;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    }
+    
+    .login-header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+    
+    .login-header h2 {
+      font-size: 2.5em;
+      margin: 0 0 10px 0;
+      color: #2196F3;
+    }
+    
+    .login-header p {
+      color: #757575;
+      margin: 0;
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+    }
+    
+    .form-group label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 500;
+      color: #212121;
+    }
+    
+    .form-group input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    
+    .form-group input:focus {
+      outline: none;
+      border-color: #2196F3;
+      box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.1);
+    }
+    
+    .btn-primary {
+      width: 100%;
+      padding: 12px;
+      background: #2196F3;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    
+    .btn-primary:hover {
+      background: #1976D2;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3);
+    }
+    
+    /* Main App Preview */
+    .app-layout {
+      display: flex;
+      background: #f5f5f5;
+      border-radius: 8px;
+      overflow: hidden;
+      min-height: 500px;
+    }
+    
+    .sidebar {
+      width: 220px;
+      background: white;
+      border-right: 1px solid #e0e0e0;
+      padding: 20px 0;
+    }
+    
+    .sidebar h3 {
+      padding: 0 20px;
+      margin: 0 0 15px 0;
+      font-size: 18px;
+    }
+    
+    .folder-item {
+      padding: 12px 20px;
+      cursor: pointer;
+      transition: background 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    
+    .folder-item:hover {
+      background: #f5f5f5;
+    }
+    
+    .folder-item.active {
+      background: #2196F3;
+      color: white;
+    }
+    
+    .main-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .app-header {
+      background: white;
+      padding: 20px;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .app-header h2 {
+      margin: 0;
+      color: #2196F3;
+    }
+    
+    .toolbar {
+      background: white;
+      padding: 12px 20px;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      gap: 10px;
+    }
+    
+    .btn {
+      padding: 8px 20px;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s;
+      background: #2196F3;
+      color: white;
+    }
+    
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    }
+    
+    .email-list {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    
+    .email-card {
+      background: white;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    
+    .email-card:hover {
+      border-color: #2196F3;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      transform: translateY(-1px);
+    }
+    
+    .email-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    
+    .email-from {
+      font-weight: 600;
+    }
+    
+    .email-date {
+      font-size: 12px;
+      color: #757575;
+    }
+    
+    .email-subject {
+      margin-bottom: 8px;
+      color: #212121;
+    }
+    
+    .security-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    
+    .security-level-1 {
+      background: #e8f5e9;
+      color: #2e7d32;
+    }
+    
+    .security-level-2 {
+      background: #e3f2fd;
+      color: #1565c0;
+    }
+    
+    .security-level-3 {
+      background: #f3e5f5;
+      color: #6a1b9a;
+    }
+    
+    .security-level-4 {
+      background: #fbe9e7;
+      color: #d84315;
+    }
+    
+    .feature-list {
+      background: #e3f2fd;
+      border-left: 4px solid #2196F3;
+      padding: 15px;
+      border-radius: 4px;
+      margin-top: 15px;
+    }
+    
+    .feature-list ul {
+      margin: 10px 0;
+      padding-left: 20px;
+    }
+    
+    .feature-list li {
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-container">
+    <h1>🔐 QuMail Electron - UI Preview</h1>
+    
+    <!-- Login Screen -->
+    <div class="screen-preview">
+      <div class="screen-title">1. Login Screen</div>
+      <div class="login-preview">
+        <div class="login-box">
+          <div class="login-header">
+            <h2>🔐 QuMail</h2>
+            <p>Quantum Secure Email Client</p>
+          </div>
+          
+          <div class="form-group">
+            <label>Email Address</label>
+            <input type="email" placeholder="your.email@gmail.com" value="user@example.com">
+          </div>
+          
+          <div class="form-group">
+            <label>App Password</label>
+            <input type="password" placeholder="16-character app password">
+          </div>
+          
+          <div class="form-group">
+            <label>IMAP Server</label>
+            <input type="text" value="imap.gmail.com">
+          </div>
+          
+          <button class="btn-primary">Login</button>
+        </div>
+      </div>
+      
+      <div class="feature-list">
+        <strong>✨ Features:</strong>
+        <ul>
+          <li>Beautiful gradient background (purple to blue)</li>
+          <li>Clean, modern card-based design</li>
+          <li>Clear visual hierarchy</li>
+          <li>Smooth transitions and hover effects</li>
+          <li>Proper error handling (no crashes!)</li>
+        </ul>
+      </div>
+    </div>
+    
+    <!-- Main Application -->
+    <div class="screen-preview">
+      <div class="screen-title">2. Main Application Screen</div>
+      <div class="app-layout">
+        <div class="sidebar">
+          <h3>Folders</h3>
+          <div class="folder-item active">
+            <span>📥</span> Inbox
+          </div>
+          <div class="folder-item">
+            <span>📤</span> Sent
+          </div>
+          <div class="folder-item">
+            <span>📝</span> Drafts
+          </div>
+          <div class="folder-item">
+            <span>🗑️</span> Trash
+          </div>
+        </div>
+        
+        <div class="main-area">
+          <div class="app-header">
+            <h2>QuMail</h2>
+            <span style="color: #757575;">user@example.com</span>
+          </div>
+          
+          <div class="toolbar">
+            <button class="btn">✉️ Compose</button>
+            <button class="btn" style="background: #607D8B;">🔄 Refresh</button>
+          </div>
+          
+          <div class="email-list">
+            <div class="email-card">
+              <div class="email-header">
+                <span class="email-from">Alice Johnson</span>
+                <span class="email-date">Today, 10:30 AM</span>
+              </div>
+              <div class="email-subject">Meeting Notes - Q4 Planning</div>
+              <span class="security-badge security-level-1">Level 1: OTP</span>
+            </div>
+            
+            <div class="email-card">
+              <div class="email-header">
+                <span class="email-from">Bob Smith</span>
+                <span class="email-date">Yesterday, 3:45 PM</span>
+              </div>
+              <div class="email-subject">Project Update</div>
+              <span class="security-badge security-level-2">Level 2: AES</span>
+            </div>
+            
+            <div class="email-card">
+              <div class="email-header">
+                <span class="email-from">Carol Williams</span>
+                <span class="email-date">Dec 14, 2024</span>
+              </div>
+              <div class="email-subject">Confidential Report</div>
+              <span class="security-badge security-level-3">Level 3: PQC</span>
+            </div>
+            
+            <div class="email-card">
+              <div class="email-header">
+                <span class="email-from">David Brown</span>
+                <span class="email-date">Dec 13, 2024</span>
+              </div>
+              <div class="email-subject">Test Message</div>
+              <span class="security-badge security-level-4">Level 4: None</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="feature-list">
+        <strong>✨ Features:</strong>
+        <ul>
+          <li>Sidebar navigation with emoji icons</li>
+          <li>Card-based email list with hover effects</li>
+          <li>Color-coded security badges (Green, Blue, Purple, Red)</li>
+          <li>Clean toolbar with action buttons</li>
+          <li>Smooth animations throughout</li>
+          <li>Professional typography and spacing</li>
+        </ul>
+      </div>
+    </div>
+    
+    <!-- Comparison -->
+    <div class="screen-preview" style="background: #fff3cd; border-left: 4px solid #ffc107;">
+      <div class="screen-title" style="border-color: #ffc107; color: #856404;">Key Improvements Over PyQt</div>
+      <div style="padding: 10px 0;">
+        <h3 style="margin-top: 0;">✅ Fixed Issues:</h3>
+        <ul>
+          <li><strong>No More Crashes:</strong> Comprehensive error handling for invalid credentials</li>
+          <li><strong>Clear Error Messages:</strong> Helpful feedback for users</li>
+          <li><strong>Better UX:</strong> Modern, intuitive interface</li>
+        </ul>
+        
+        <h3>✨ Visual Enhancements:</h3>
+        <ul>
+          <li><strong>Modern Design:</strong> Gradient backgrounds, smooth animations</li>
+          <li><strong>Color-Coded Security:</strong> Instantly see security level at a glance</li>
+          <li><strong>Professional Appearance:</strong> Clean, polished interface</li>
+          <li><strong>Responsive Layout:</strong> Adapts to window size</li>
+        </ul>
+        
+        <h3>🏗️ Architecture Improvements:</h3>
+        <ul>
+          <li><strong>Backend API:</strong> Python FastAPI server (port 8002)</li>
+          <li><strong>Frontend:</strong> Electron with HTML/CSS/JS</li>
+          <li><strong>Separation of Concerns:</strong> Clean architecture</li>
+          <li><strong>Easy Testing:</strong> Backend can be tested independently</li>
+        </ul>
+        
+        <h3>🚀 Technologies Used:</h3>
+        <ul>
+          <li><strong>Backend:</strong> Python, FastAPI, Uvicorn</li>
+          <li><strong>Frontend:</strong> Electron, HTML5, CSS3, Vanilla JavaScript</li>
+          <li><strong>Encryption:</strong> Original encryption_manager.py (unchanged)</li>
+          <li><strong>Email:</strong> IMAP/SMTP protocols</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

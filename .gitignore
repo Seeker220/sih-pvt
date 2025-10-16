@@ -1,4 +1,6 @@
 **/node_modules/
+electron-app/frontend/node_modules/
+electron-app/frontend/package-lock.json
 
 # Python
 __pycache__/

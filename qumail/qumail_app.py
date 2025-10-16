@@ -12,6 +12,7 @@ import os
 import imaplib
 import smtplib
 import email
+import socket
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.header import decode_header
@@ -138,16 +139,53 @@ class LoginWindow(QDialog):
             QMessageBox.warning(self, "Error", "All fields are required!")
             return
         
-        # Test IMAP connection
+        # Test IMAP connection with better error handling
         try:
             mail = imaplib.IMAP4_SSL(self.imap_server)
             mail.login(self.email, self.password)
             mail.logout()
             self.accept()
-        except Exception as e:
+        except imaplib.IMAP4.error as e:
+            # Handle IMAP authentication errors specifically
+            error_msg = str(e).lower()
+            if 'authentication failed' in error_msg or 'invalid credentials' in error_msg:
+                QMessageBox.critical(
+                    self, "Login Failed",
+                    f"Authentication failed. Please check your credentials.\n\n"
+                    f"For Gmail users:\n"
+                    f"• You must use an App Password, not your regular password\n"
+                    f"• Enable 2-Factor Authentication first\n"
+                    f"• Generate App Password at: https://myaccount.google.com/apppasswords\n\n"
+                    f"Error details: {str(e)}"
+                )
+            else:
+                QMessageBox.critical(
+                    self, "Login Failed",
+                    f"Failed to connect to email server:\n{str(e)}\n\n"
+                    f"For Gmail, ensure you're using an App Password."
+                )
+        except socket.gaierror as e:
+            # Handle network/DNS errors
             QMessageBox.critical(
-                self, "Login Failed",
-                f"Failed to connect to email server:\n{str(e)}\n\n"
+                self, "Connection Error",
+                f"Cannot connect to server '{self.imap_server}'.\n\n"
+                f"Please check:\n"
+                f"• Your internet connection\n"
+                f"• The IMAP server address is correct\n\n"
+                f"Error: {str(e)}"
+            )
+        except socket.timeout:
+            QMessageBox.critical(
+                self, "Connection Timeout",
+                f"Connection to '{self.imap_server}' timed out.\n\n"
+                f"Please check your internet connection and try again."
+            )
+        except Exception as e:
+            # Catch any other unexpected errors
+            QMessageBox.critical(
+                self, "Login Error",
+                f"An unexpected error occurred:\n{str(e)}\n\n"
+                f"Error type: {type(e).__name__}\n\n"
                 f"For Gmail, ensure you're using an App Password."
             )
 
