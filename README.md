@@ -53,7 +53,19 @@ QuMail provides **four distinct security levels**:
 - Transport-safe message encoding
 
 #### 3. QuMail Desktop Application
-- PyQt6-based GUI
+
+**Two UI Options Available:**
+
+**A. ElectronJS Frontend (Recommended)** - Modern web-based UI
+- Clean, responsive HTML/CSS/JS interface
+- Better error handling for invalid credentials
+- Modern gradient design with smooth animations
+- Cross-platform support (Windows, macOS, Linux)
+- All security levels supported
+- See [electron-app/README.md](electron-app/README.md) for details
+
+**B. PyQt6 GUI** - Traditional desktop application
+- Native desktop UI
 - Email client (IMAP/SMTP)
 - Security level selector
 - Automatic encryption/decryption
@@ -93,7 +105,24 @@ pip install -r requirements.txt
 
 ### Running QuMail
 
-#### Option 1: Quick Start Scripts
+#### Option 1: ElectronJS Frontend (Recommended)
+
+**Prerequisites:**
+- Node.js 16+ installed from https://nodejs.org/
+
+**On Linux/macOS:**
+```bash
+./start_qumail_electron.sh
+```
+
+**On Windows:**
+```batch
+start_qumail_electron.bat
+```
+
+See [electron-app/README.md](electron-app/README.md) for detailed setup and usage.
+
+#### Option 2: PyQt6 GUI (Classic)
 
 **On Linux/macOS:**
 ```bash
