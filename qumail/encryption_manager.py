@@ -10,6 +10,7 @@ Version: 1.0.0
 import sys
 import os
 import base64
+import binascii
 import json
 import requests
 from typing import Dict, Optional, Union, Tuple
@@ -171,11 +172,18 @@ class EncryptionManager:
         if not sender_email or not recipient_email:
             raise ValueError("Both sender_email and recipient_email required for Level 1")
         
-        # Clean ciphertext (remove whitespace/newlines that might have been added by email client)
-        ciphertext_clean = ''.join(ciphertext.split())
-        
-        # Unpack payload
-        payload = json.loads(base64.b64decode(ciphertext_clean.encode('ascii')).decode('utf-8'))
+        try:
+            # Clean ciphertext (remove whitespace/newlines that might have been added by email client)
+            ciphertext_clean = ''.join(ciphertext.split())
+            
+            # Unpack payload
+            payload = json.loads(base64.b64decode(ciphertext_clean.encode('ascii')).decode('utf-8'))
+        except binascii.Error as e:
+            raise ValueError(f"Invalid base64 encoding in ciphertext: {str(e)}")
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Invalid JSON in decrypted payload: {str(e)}")
+        except UnicodeDecodeError as e:
+            raise ValueError(f"Invalid UTF-8 in payload: {str(e)}")
         
         if payload.get('level') != 1:
             raise ValueError("Payload is not Level 1 encrypted")
@@ -187,12 +195,19 @@ class EncryptionManager:
         key_size = 256
         if len(ciphertext_bytes) * 8 > 256:
             key_size = 512
-        km_key = self._get_km_key(key_id, key_size)
+        
+        try:
+            km_key = self._get_km_key(key_id, key_size)
+        except Exception as e:
+            raise ConnectionError(f"Failed to fetch decryption key from Key Manager: {str(e)}")
         
         # XOR decryption (same as encryption)
         plaintext_bytes = self._xor_encrypt(ciphertext_bytes, km_key)
         
-        return plaintext_bytes.decode('utf-8')
+        try:
+            return plaintext_bytes.decode('utf-8')
+        except UnicodeDecodeError as e:
+            raise ValueError(f"Decryption produced invalid UTF-8. Possible wrong key or corrupted ciphertext: {str(e)}")
     
     # ========== LEVEL 2: AES-256 WITH KM KEY ==========
     
@@ -271,11 +286,18 @@ class EncryptionManager:
         if not sender_email or not recipient_email:
             raise ValueError("Both sender_email and recipient_email required for Level 2")
         
-        # Clean ciphertext (remove whitespace/newlines that might have been added by email client)
-        ciphertext_clean = ''.join(ciphertext.split())
-        
-        # Unpack payload
-        payload = json.loads(base64.b64decode(ciphertext_clean.encode('ascii')).decode('utf-8'))
+        try:
+            # Clean ciphertext (remove whitespace/newlines that might have been added by email client)
+            ciphertext_clean = ''.join(ciphertext.split())
+            
+            # Unpack payload
+            payload = json.loads(base64.b64decode(ciphertext_clean.encode('ascii')).decode('utf-8'))
+        except binascii.Error as e:
+            raise ValueError(f"Invalid base64 encoding in ciphertext: {str(e)}")
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Invalid JSON in decrypted payload: {str(e)}")
+        except UnicodeDecodeError as e:
+            raise ValueError(f"Invalid UTF-8 in payload: {str(e)}")
         
         if payload.get('level') != 2:
             raise ValueError("Payload is not Level 2 encrypted")
@@ -285,12 +307,18 @@ class EncryptionManager:
         ciphertext_bytes = base64.b64decode(payload['ciphertext'].encode('ascii'))
         
         # Get same key from KM
-        km_key = self._get_km_key(key_id, 256)
+        try:
+            km_key = self._get_km_key(key_id, 256)
+        except Exception as e:
+            raise ConnectionError(f"Failed to fetch decryption key from Key Manager: {str(e)}")
         
         # AES decryption
         plaintext_bytes = self._aes_decrypt(ciphertext_bytes, km_key, iv)
         
-        return plaintext_bytes.decode('utf-8')
+        try:
+            return plaintext_bytes.decode('utf-8')
+        except UnicodeDecodeError as e:
+            raise ValueError(f"Decryption produced invalid UTF-8. Possible wrong key or corrupted ciphertext: {str(e)}")
     
     # ========== LEVEL 3: POST-QUANTUM CRYPTOGRAPHY ==========
     
@@ -311,10 +339,17 @@ class EncryptionManager:
     
     def unpack_pqc_data(self, packed_data: str) -> Dict:
         """Unpack PQC data from transport string."""
-        # Clean packed_data (remove whitespace/newlines that might have been added by email client)
-        packed_data_clean = ''.join(packed_data.split())
-        
-        payload = json.loads(base64.b64decode(packed_data_clean.encode('ascii')).decode('utf-8'))
+        try:
+            # Clean packed_data (remove whitespace/newlines that might have been added by email client)
+            packed_data_clean = ''.join(packed_data.split())
+            
+            payload = json.loads(base64.b64decode(packed_data_clean.encode('ascii')).decode('utf-8'))
+        except binascii.Error as e:
+            raise ValueError(f"Invalid base64 encoding in ciphertext: {str(e)}")
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Invalid JSON in decrypted payload: {str(e)}")
+        except UnicodeDecodeError as e:
+            raise ValueError(f"Invalid UTF-8 in payload: {str(e)}")
         
         if payload.get('level') != 3:
             raise ValueError("Payload is not Level 3 (PQC) encrypted")
