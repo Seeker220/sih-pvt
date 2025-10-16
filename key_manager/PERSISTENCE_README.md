@@ -33,6 +33,9 @@ The Key Manager now includes **persistent key storage** to simulate real Quantum
    
    # Master key password (default: hardcoded for MVP)
    export MASTER_KEY_PASSWORD=your-secure-password
+   
+   # Note: Set environment variables before starting the server, or use inline:
+   ENABLE_PERSISTENCE=true python key_manager/key_manager.py
    ```
 
 ## Storage Format
